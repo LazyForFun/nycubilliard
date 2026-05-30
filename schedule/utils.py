@@ -83,118 +83,113 @@ def create_single_elimination_bracket(tournament: Tournament, players: list[Play
 
     return tournament
 
-def create_double_elimination_bracket(tournament: Tournament, players: list[Player]):
+def create_double_elimination_bracket(
+    tournament: Tournament,
+    players: list[Player],
+    players_per_group: int,
+    advance_per_group: int = 2,
+):
     """
-    建立四組，每組包含：
+    建立 players // players_per_group 組，每組包含：
     - 第一輪 (Initial Round)
     - 敗部第一輪 (Losers Round 1)
     - 勝部第一輪 (Winners Round 1)
     - 敗部第二輪 (Losers Round 2)
-    每組會產生兩位晉級者（勝部冠軍 + 敗部冠軍）
+    每組會產生 advance_per_group 位晉級者（勝部冠軍 + 敗部冠軍）
     """
-
-    group_size = math.ceil(len(players) / 4)
-    groups = [players[i:i + group_size] for i in range(0, len(players), group_size)]
-    group_names = ["A", "B", "C", "D"]
+    total_needed = len(players)
+    num_groups = total_needed // players_per_group
+    if num_groups == 0:
+        raise ValueError(f"需要至少 {players_per_group} 名玩家（目前只有 {len(players)}）")
+    
+    # 分組
+    groups = []
+    for i in range(num_groups):
+        start = i * players_per_group
+        end = start + players_per_group
+        groups.append(players[start:end])
+    
     match_counter = 1
-
-    # advancing_players_win = []
-    # advancing_players_lose = []
-    for g_idx, group_players in enumerate(groups):
-        group_label = group_names[g_idx] if g_idx < len(group_names) else f"Group {g_idx+1}"
-
-        # === 建立 Stages ===
-        stages = {
-            "initial": Stage.objects.create(
-                tournament=tournament,
-                name=f"Group {group_label} Initial Round",
-                order=g_idx * 10 + 1
-            ),
-            "losers_r1": Stage.objects.create(
-                tournament=tournament,
-                name=f"Group {group_label} Losers Round 1",
-                order=g_idx * 10 + 2
-            ),
-            "winners_qualification": Stage.objects.create(
-                tournament=tournament,
-                name=f"Group {group_label} Winners' Qualification",
-                order=g_idx * 10 + 3
-            ),
-            "losers_qualification": Stage.objects.create(
-                tournament=tournament,
-                name=f"Group {group_label} Losers' Qualification",
-                order=g_idx * 10 + 4
-            ),
-        }
-
-        # === 第一輪 (Initial Round) ===
+    
+    # 為每組建立雙敗淘汰賽
+    for group_index, group_players in enumerate(groups, start=1):
+        # === 建立 4 個階段 ===
+        initial_stage = Stage.objects.create(
+            tournament=tournament,
+            name=f"Group {group_index} Qualification Initial Round",
+            order=group_index * 10 + 1,
+        )
+        winners_stage = Stage.objects.create(
+            tournament=tournament,
+            name=f"Group {group_index} Qualification Winners Round 1",
+            order=group_index * 10 + 2,
+        )
+        losers_stage = Stage.objects.create(
+            tournament=tournament,
+            name=f"Group {group_index} Qualification Losers Round 1",
+            order=group_index * 10 + 3,
+        )
+        losers_final_stage = Stage.objects.create(
+            tournament=tournament,
+            name=f"Group {group_index} Qualification Losers Round 2",
+            order=group_index * 10 + 4,
+        )
+        
+        # === 第一輪：Initial Round - 所有玩家配對 ===
         initial_matches = []
         for i in range(0, len(group_players), 2):
             p1 = group_players[i]
             p2 = group_players[i + 1] if i + 1 < len(group_players) else None
+            
             match = Match.objects.create(
-                stage=stages["initial"],
+                stage=initial_stage,
                 player1=p1,
                 player2=p2,
                 match_number=match_counter
             )
-            match_counter += 1
+            match.save()
             initial_matches.append(match)
-
-        # === 敗部第一輪 (Losers Round 1) ===
-        losers_r1_matches = []
+            match_counter += 1
+        
+        # === Winners Round 1：初賽勝者對決 ===
+        winners_matches = []
         for i in range(0, len(initial_matches), 2):
             match = Match.objects.create(
-                stage=stages["losers_r1"],
+                stage=winners_stage,
+                match_number=match_counter,
                 source_match1=initial_matches[i],
                 source_match2=initial_matches[i + 1] if i + 1 < len(initial_matches) else None,
-                is_losers_bracket=True,
-                match_number=match_counter
             )
+            match.save()
+            winners_matches.append(match)
             match_counter += 1
-            losers_r1_matches.append(match)
-
-        # === 勝部晉級賽 (Winners' Qulification) ===
-        winners_qualification_matches = []
+        
+        # === Losers Round 1：初賽敗者對決 ===
+        losers_matches = []
         for i in range(0, len(initial_matches), 2):
             match = Match.objects.create(
-                stage=stages["winners_qualification"],
+                stage=losers_stage,
+                match_number=match_counter,
                 source_match1=initial_matches[i],
                 source_match2=initial_matches[i + 1] if i + 1 < len(initial_matches) else None,
-                match_number=match_counter
             )
+            match.save()
+            losers_matches.append(match)
             match_counter += 1
-            winners_qualification_matches.append(match)
-
-        # === 敗部晉級賽 (Losers' Qulification) ===
-        losers_qualification_matches = []
-        # 將勝部晉級賽逆序排列（交叉配對）
-        reversed_winners = list(reversed(winners_qualification_matches))
-
-        for i in range(len(losers_r1_matches)):
-            match = Match.objects.create(
-                stage=stages["losers_qualification"],
-                source_match1=losers_r1_matches[i],                       # 敗部第一輪的勝者
-                source_match2=reversed_winners[i] if i < len(reversed_winners) else None,  # 勝部晉級賽的輸者
-                is_losers_bracket=True,
-                match_number=match_counter
-            )
-            match_counter += 1
-            losers_qualification_matches.append(match)
-
-        # advancing_players_win += [m.winner for m in winners_qualification_matches]  # 對應勝部第一輪勝者
-        # advancing_players_lose += [m.winner for m in losers_qualification_matches]   # 對應敗部第二輪勝者
-
-    # random.shuffle(advancing_players_win)
-    # random.shuffle(advancing_players_lose)
-
-    # advancing_players = []
-    # for w_p, l_p in zip(advancing_players_win, advancing_players_lose):
-    #     advancing_players.append(w_p)
-    #     advancing_players.append(l_p)
-
-    # if advancing_players:
-    #     create_single_elimination_bracket(tournament, advancing_players, start_match_number=match_counter)
+        
+        # === Losers Round 2：敗部決賽（勝部第一輪敗者 vs 敗部第一輪勝者 - 反序配對）===
+        if losers_matches and winners_matches:
+            # 反序配對：第一個敗部第一輪勝者配對最後一個勝部第一輪敗者
+            reversed_losers_winners = list(reversed(losers_matches))
+            for i in range(len(reversed_losers_winners)):
+                match = Match.objects.create(
+                    stage=losers_final_stage,
+                    match_number=match_counter,
+                    source_match1=winners_matches[i],           # 勝部第一輪敗者 (順序)
+                    source_match2=reversed_losers_winners[i],   # 敗部第一輪勝者 (反序)
+                )
+                match.save()
+                match_counter += 1
 
     return tournament
 
