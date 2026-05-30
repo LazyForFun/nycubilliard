@@ -35,16 +35,16 @@ class PlayerImportForm(forms.ModelForm):
         tournament_type = cleaned_data.get('type')
 
         # 這三個欄位僅在「循環賽」時必填
-        if tournament_type == 'round_robin':
-            required_fields = ['num_groups', 'group_size', 'advance_per_group']
-            for field in required_fields:
-                if not cleaned_data.get(field):
-                    self.add_error(field, f"當賽制為循環賽時，『{self.fields[field].label}』為必填欄位。")
-        else:
+        if tournament_type == 'single_elim':
             # 非循環賽時可清空以避免誤存
             cleaned_data['num_groups'] = None
             cleaned_data['group_size'] = None
             cleaned_data['advance_per_group'] = None
+        else:
+            required_fields = ['num_groups', 'group_size', 'advance_per_group']
+            for field in required_fields:
+                if not cleaned_data.get(field):
+                    self.add_error(field, f"當賽制為單敗時，『{self.fields[field].label}』為必填欄位。")
 
         return cleaned_data
 

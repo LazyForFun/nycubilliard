@@ -198,6 +198,7 @@ class TournamentCreateView(LoginRequiredMixin, View):
             innings_list = innings_list + [999] * (expected_count - len(innings_list))
             # ✅ 7. 建立比賽
             t = form.cleaned_data["type"]
+            print(form.cleaned_data)
             tournament = Tournament.objects.create(
                 type=t,
                 name=form.cleaned_data["name"],
@@ -218,7 +219,7 @@ class TournamentCreateView(LoginRequiredMixin, View):
             if t == 'single_elim':
                 create_single_elimination_bracket(tournament, players)
             elif t == 'double_elim':
-                create_double_elimination_bracket(tournament, players)
+                create_double_elimination_bracket(tournament, players, players_per_group=int(form.cleaned_data["group_size"]), advance_per_group=form.cleaned_data["advance_per_group"])
             elif t == 'round_robin':
                 create_mixed_bracket(tournament, players, tournament.num_groups, tournament.group_size, tournament.advance_per_group)
 

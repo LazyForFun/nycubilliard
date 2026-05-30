@@ -45,7 +45,7 @@
                     {% include "partials/match_item.html" %}
                 {% endfor %}
             </ul>
-            {% if standings %}
+            {% if standings and tournament.type == "round_robin" %}
                 <h3>{{ sm.stage.name }}</h3>
                 <table class="standing-table">
                     <thead>
